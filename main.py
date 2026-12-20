@@ -67,17 +67,24 @@ Generate exactly {scenes_count} scenes.
         m["name"] for m in models_resp.json().get("models", [])
         if "generateContent" in m.get("supportedGenerationMethods", [])
         and "flash" in m["name"].lower()
-        and "tts" not in m["name"].lower()
-        and "image" not in m["name"].lower()
-        and "2.5" not in m["name"].lower()
-        and "2.0" not in m["name"].lower()
-        and "1.5" not in m["name"].lower()
+        and not any(x in m["name"].lower() for x in ["tts", "image", "audio", "omni", "2.5", "2.0", "1.5"])
     ]
-    model_name = sorted(candidates)[-1] if candidates else "models/gemini-3.5-flash"
-    print(f"Ishlatilayotgan model: {model_name}")
-    url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_KEY}"
-    resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=120)
-    resp.raise_for_status()
+    candidates.sort(key=lambda n: ("preview" in n.lower(), n))
+
+    resp = None
+    for model_name in candidates:
+        print(f"Sinab ko‘rilmoqda: {model_name}")
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_KEY}"
+        r = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=120)
+        if r.status_code == 200:
+            resp = r
+            print(f"Muvaffaqiyatli model: {model_name}")
+            break
+        print(f"O‘tkazib yuborildi ({r.status_code}): {model_name}")
+
+    if resp is None:
+        raise RuntimeError("Hech qaysi bepul Flash model javob bermadi.")
+
     raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
     return json.loads(raw)
