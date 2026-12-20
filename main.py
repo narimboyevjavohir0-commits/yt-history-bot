@@ -30,8 +30,8 @@ def find_bold_font(size: int) -> ImageFont.FreeTypeFont:
 
 def generate_script(topic: str, fmt: str) -> dict:
     is_short = fmt == "short"
-    length_guide = "125-155 words (42-55 seconds)" if is_short else "1000-1250 words (7-9 minutes)"
-    scenes_count = "8" if is_short else "16"
+    length_guide = "125-155 words (42-55 seconds)" if is_short else "950-1150 words (6-8 minutes)"
+    scenes_count = "8" if is_short else "14"
     prompt = f"""
 You are a top viral English YouTube history documentary writer.
 Topic: "{topic}".
@@ -56,7 +56,7 @@ Return ONLY valid JSON (no markdown fences):
     }}
   ]
 }}
-Generate exactly {scenes_count} scenes.
+Generate exactly {scenes_count} scenes. Every scene MUST have both "narration" and "image_query".
 """
     models_resp = requests.get(
         f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_KEY}",
@@ -87,7 +87,16 @@ Generate exactly {scenes_count} scenes.
 
     raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
-    return json.loads(raw)
+    # Agar JSON atrofida ortiqcha matn bo‘lsa, faqat { ... } qismini olamiz
+    match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
+    if match:
+        raw = match.group(0)
+    data = json.loads(raw)
+    data.setdefault("title", topic)
+    data.setdefault("description", f"{topic} #history #documentary")
+    data.setdefault("tags", ["history", "documentary"])
+    data.setdefault("thumbnail_text", topic[:24].upper())
+    return data
 
 
 def download_history_image(query: str, dest: Path) -> bool:
@@ -240,32 +249,53 @@ def create_thumbnail(bg_image: Path, text: str, dest: Path):
     img.save(dest, "JPEG", quality=92)
 
 
-def render_video(script: dict, fmt: str) -> tuple[Path, Path | None]:
+def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Path | None]:
     is_short = fmt == "short"
     w, h = (1080, 1920) if is_short else (1920, 1080)
     clips = []
     first_img = None
+    scenes = script.get("scenes", [])
+    if not scenes:
+        raise RuntimeError("AI ssenariyda sahnalar (scenes) qaytarmadi.")
 
-    for i, scene in enumerate(script["scenes"]):
+    for i, scene in enumerate(scenes):
+        if isinstance(scene, str):
+            narration = scene.strip()
+            query = fallback_topic
+        else:
+            narration = str(scene.get("narration") or scene.get("text") or scene.get("voiceover") or "").strip()
+            query = str(
+                scene.get("image_query")
+                or scene.get("visual_query")
+                or scene.get("image")
+                or scene.get("visual")
+                or scene.get("query")
+                or fallback_topic
+            ).strip()
+
+        if not narration:
+            continue
+
         mp3 = OUT / f"{fmt}_{i}.mp3"
         vtt = OUT / f"{fmt}_{i}.vtt"
         ass = OUT / f"{fmt}_{i}.ass"
         img = OUT / f"{fmt}_{i}.jpg"
         clip = OUT / f"{fmt}_{i}.mp4"
 
-        make_tts(scene["narration"], mp3, vtt)
+        make_tts(narration, mp3, vtt)
         dur = max(audio_duration(mp3), 1.8)
         frames = int(dur * 30) + 1
-        make_scene_ass(scene["narration"], dur, ass, is_short=is_short)
+        make_scene_ass(narration, dur, ass, is_short=is_short)
 
-        if not download_history_image(scene["image_query"], img):
-            if first_img and first_img.exists():
-                img = first_img
-            else:
-                subprocess.run([
-                    "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=#111111:s={w}x{h}:d=1",
-                    "-frames:v", "1", str(img)
-                ], check=True)
+        if not download_history_image(query, img):
+            if not download_history_image(fallback_topic, img):
+                if first_img and first_img.exists():
+                    img = first_img
+                else:
+                    subprocess.run([
+                        "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=#111111:s={w}x{h}:d=1",
+                        "-frames:v", "1", str(img)
+                    ], check=True)
         if first_img is None and img.exists():
             first_img = img
 
@@ -289,6 +319,9 @@ def render_video(script: dict, fmt: str) -> tuple[Path, Path | None]:
         ], check=True)
         clips.append(clip)
 
+    if not clips:
+        raise RuntimeError("Hech qanday video klip yasalmagan.")
+
     concat_txt = OUT / f"{fmt}_concat.txt"
     concat_txt.write_text("\n".join(f"file '{c.resolve()}'" for c in clips))
     raw_out = OUT / f"{fmt}_raw.mp4"
@@ -311,7 +344,7 @@ def render_video(script: dict, fmt: str) -> tuple[Path, Path | None]:
     thumb_out = None
     if not is_short and first_img and first_img.exists():
         thumb_out = OUT / "thumbnail.jpg"
-        create_thumbnail(first_img, script.get("thumbnail_text", script["title"][:24]), thumb_out)
+        create_thumbnail(first_img, script.get("thumbnail_text", fallback_topic[:24]), thumb_out)
 
     return final_out, thumb_out
 
@@ -379,7 +412,7 @@ def main():
         if fmt == "short" and long_url:
             desc = f"Full documentary: {long_url}\n\n{desc}"
 
-        video, thumb = render_video(script, fmt)
+        video, thumb = render_video(script, fmt, target["topic"])
         vid_id = upload_youtube(video, title, desc, script.get("tags", []), thumb_path=thumb)
         if fmt == "long":
             long_url = f"https://youtu.be/{vid_id}"
