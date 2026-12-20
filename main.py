@@ -58,7 +58,21 @@ Return ONLY valid JSON (no markdown fences):
 }}
 Generate exactly {scenes_count} scenes.
 """
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_KEY}"
+   models_resp = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_KEY}", timeout=30)
+    models_resp.raise_for_status()
+    candidates = [
+        m["name"] for m in models_resp.json().get("models", [])
+        if "generateContent" in m.get("supportedGenerationMethods", [])
+        and "flash" in m["name"].lower()
+        and "tts" not in m["name"].lower()
+        and "image" not in m["name"].lower()
+        and "2.5" not in m["name"].lower()
+        and "2.0" not in m["name"].lower()
+        and "1.5" not in m["name"].lower()
+    ]
+    model_name = sorted(candidates)[-1] if candidates else "models/gemini-3.5-flash"
+    print(f"Ishlatilayotgan model: {model_name}")
+    url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_KEY}"
     resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=120)
     resp.raise_for_status()
     raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
