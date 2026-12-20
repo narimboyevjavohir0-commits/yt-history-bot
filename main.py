@@ -58,7 +58,10 @@ Return ONLY valid JSON (no markdown fences):
 }}
 Generate exactly {scenes_count} scenes.
 """
-   models_resp = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_KEY}", timeout=30)
+    models_resp = requests.get(
+        f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_KEY}",
+        timeout=30,
+    )
     models_resp.raise_for_status()
     candidates = [
         m["name"] for m in models_resp.json().get("models", [])
