@@ -2,9 +2,10 @@ import json
 import os
 import re
 import subprocess
+from io import BytesIO
 from pathlib import Path
 import requests
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFont, ImageOps
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
@@ -13,6 +14,12 @@ GEMINI_KEY = os.environ["GEMINI_API_KEY"]
 VOICE = "en-US-ChristopherNeural"
 OUT = Path("build")
 OUT.mkdir(exist_ok=True)
+
+BAD_WORDS = (
+    "logo", "icon", "flag", "coat of arms", "coat_of_arms", "seal",
+    "signature", "stamp", "emblem", "locator", "blank map", "svg",
+    "symbol", "diagram", "chart", "graph", "text", "plaque", "grave"
+)
 
 
 def find_bold_font(size: int) -> ImageFont.FreeTypeFont:
@@ -30,7 +37,7 @@ def find_bold_font(size: int) -> ImageFont.FreeTypeFont:
 
 def generate_script(topic: str, fmt: str) -> dict:
     is_short = fmt == "short"
-    length_guide = "125-155 words (42-55 seconds)" if is_short else "950-1150 words (6-8 minutes)"
+    length_guide = "125-155 words (42-55 seconds)" if is_short else "900-1100 words (6-8 minutes)"
     scenes_count = "8" if is_short else "14"
     prompt = f"""
 You are a top viral English YouTube history documentary writer.
@@ -39,20 +46,20 @@ Target length: {length_guide}.
 
 Rules for MAXIMUM YouTube algorithm retention:
 1. First sentence MUST be a shocking, mysterious, or high-stakes hook. NO greetings, NO "In this video", NO "Welcome back".
-2. Use short, punchy, dramatic sentences with open curiosity loops ("What happened next shocked everyone...").
+2. Use short, punchy, dramatic sentences with open curiosity loops.
 3. Every scene must deliver a concrete historical fact, date, person, or twist.
-4. For Shorts, end with a seamless loop or sharp twist that makes viewers replay.
+4. For Shorts, end with a sharp twist that makes viewers replay.
 
 Return ONLY valid JSON (no markdown fences):
 {{
-  "title": "Curiosity-gap title under 65 chars (no clickbait lies)",
+  "title": "Curiosity-gap title under 65 chars",
   "thumbnail_text": "2-4 ALL CAPS words (e.g. THE FATAL MISTAKE)",
   "description": "Engaging 2-3 sentence SEO summary + relevant hashtags",
   "tags": ["history", "documentary", "world history", "ancient history", "history facts"],
   "scenes": [
     {{
       "narration": "Short spoken lines for this scene",
-      "image_query": "2-4 word Wikimedia Commons historical search (e.g. Constantinople 1453 painting)"
+      "image_query": "2-4 word historical painting or photo query (e.g. Fall of Constantinople painting)"
     }}
   ]
 }}
@@ -87,7 +94,6 @@ Generate exactly {scenes_count} scenes. Every scene MUST have both "narration" a
 
     raw = resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
     raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.IGNORECASE).strip()
-    # Agar JSON atrofida ortiqcha matn bo‘lsa, faqat { ... } qismini olamiz
     match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
     if match:
         raw = match.group(0)
@@ -99,29 +105,64 @@ Generate exactly {scenes_count} scenes. Every scene MUST have both "narration" a
     return data
 
 
-def download_history_image(query: str, dest: Path) -> bool:
-    headers = {"User-Agent": "HistoryAutoBot/2.0 (https://github.com/example/yt-history-bot)"}
+def save_clean_rgb_image(raw_bytes: bytes, dest: Path, target_w: int, target_h: int) -> bool:
+    """Har qanday rasmni (PNG/RGBA/JPEG) toza RGB Full HD JPEG qilib saqlaydi (qora ekran bo‘lmaydi)."""
+    try:
+        img = Image.open(BytesIO(raw_bytes))
+        if img.width < 900 or img.height < 550:
+            return False
+        if img.mode in ("RGBA", "LA", "P"):
+            bg = Image.new("RGB", img.size, (18, 18, 22))
+            rgba = img.convert("RGBA")
+            bg.paste(rgba, mask=rgba.split()[3])
+            img = bg
+        else:
+            img = img.convert("RGB")
+
+        # Rasmdan 16:9 yoki 9:16 ga sifatli kesib moslashtirish
+        img = ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+        img = ImageEnhance.Contrast(img).enhance(1.08)
+        img = ImageEnhance.Color(img).enhance(1.10)
+        img = ImageEnhance.Sharpness(img).enhance(1.12)
+        img.save(dest, "JPEG", quality=95)
+        return True
+    except Exception:
+        return False
+
+
+def download_history_image(query: str, dest: Path, target_w: int, target_h: int, used_urls: set) -> bool:
+    headers = {"User-Agent": "HistoryAutoBot/3.0 (https://github.com/example/yt-history-bot)"}
     params = {
         "action": "query",
         "format": "json",
         "generator": "search",
         "gsrnamespace": 6,
-        "gsrlimit": 6,
+        "gsrlimit": 12,
         "gsrsearch": f"{query} filetype:bitmap",
         "prop": "imageinfo",
-        "iiprop": "url|size",
-        "iiurlwidth": 1920,
+        "iiprop": "url|size|mime",
+        "iiurlwidth": 2000,
     }
     try:
         r = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=headers, timeout=30)
         pages = r.json().get("query", {}).get("pages", {})
         for p in pages.values():
+            title_low = p.get("title", "").lower()
+            if any(bw in title_low for bw in BAD_WORDS):
+                continue
             info = p.get("imageinfo", [{}])[0]
+            mime = info.get("mime", "")
+            if mime not in ("image/jpeg", "image/png", "image/webp"):
+                continue
+            if info.get("width", 0) < 950 or info.get("height", 0) < 550:
+                continue
             img_url = info.get("thumburl") or info.get("url")
-            if img_url and info.get("width", 0) >= 640:
-                img = requests.get(img_url, headers=headers, timeout=30)
-                if img.status_code == 200 and len(img.content) > 15_000:
-                    dest.write_bytes(img.content)
+            if not img_url or img_url in used_urls:
+                continue
+            img_resp = requests.get(img_url, headers=headers, timeout=30)
+            if img_resp.status_code == 200 and len(img_resp.content) > 40_000:
+                if save_clean_rgb_image(img_resp.content, dest, target_w, target_h):
+                    used_urls.add(img_url)
                     return True
     except Exception as e:
         print(f"Rasm yuklashda ogohlantirish ({query}): {e}")
@@ -163,8 +204,8 @@ def wrap_words(text: str, max_chars: int = 22) -> str:
 def make_scene_ass(text: str, duration: float, ass_path: Path, is_short: bool):
     w, h = (1080, 1920) if is_short else (1920, 1080)
     font_size = 76 if is_short else 52
-    margin_v = 360 if is_short else 90
-    max_chars = 18 if is_short else 38
+    margin_v = 360 if is_short else 85
+    max_chars = 18 if is_short else 40
 
     words = text.strip().split()
     chunk_size = 4 if is_short else 8
@@ -205,28 +246,16 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
 def create_thumbnail(bg_image: Path, text: str, dest: Path):
     img = Image.open(bg_image).convert("RGB")
-    target_w, target_h = 1280, 720
-    img_ratio = img.width / img.height
-    target_ratio = target_w / target_h
-    if img_ratio > target_ratio:
-        new_w = int(img.height * target_ratio)
-        left = (img.width - new_w) // 2
-        img = img.crop((left, 0, left + new_w, img.height))
-    else:
-        new_h = int(img.width / target_ratio)
-        top = (img.height - new_h) // 2
-        img = img.crop((0, top, img.width, top + new_h))
-    img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    img = ImageOps.fit(img, (1280, 720), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
+    img = ImageEnhance.Contrast(img).enhance(1.22)
+    img = ImageEnhance.Color(img).enhance(1.18)
+    img = ImageEnhance.Brightness(img).enhance(0.88)
 
-    img = ImageEnhance.Contrast(img).enhance(1.25)
-    img = ImageEnhance.Color(img).enhance(1.20)
-    img = ImageEnhance.Brightness(img).enhance(0.85)
-
-    overlay = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+    overlay = Image.new("RGBA", (1280, 720), (0, 0, 0, 0))
     draw_ov = ImageDraw.Draw(overlay)
-    for y in range(target_h):
-        alpha = int(210 * max(0, (y - target_h * 0.35) / (target_h * 0.65)))
-        draw_ov.line([(0, y), (target_w, y)], fill=(0, 0, 0, alpha))
+    for y in range(720):
+        alpha = int(210 * max(0, (y - 260) / 460))
+        draw_ov.line([(0, y), (1280, y)], fill=(0, 0, 0, alpha))
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
 
     draw = ImageDraw.Draw(img)
@@ -236,24 +265,26 @@ def create_thumbnail(bg_image: Path, text: str, dest: Path):
 
     font = find_bold_font(112 if len(lines) == 2 else 128)
     total_h = sum(draw.textbbox((0, 0), ln, font=font, stroke_width=8)[3] for ln in lines) + 20 * (len(lines) - 1)
-    y_cursor = target_h - total_h - 65
+    y_cursor = 720 - total_h - 65
 
     for idx, ln in enumerate(lines):
         bbox = draw.textbbox((0, 0), ln, font=font, stroke_width=8)
         tw = bbox[2] - bbox[0]
-        x = (target_w - tw) // 2
+        x = (1280 - tw) // 2
         color = "#FFD400" if idx == 0 else "#FFFFFF"
         draw.text((x, y_cursor), ln, font=font, fill=color, stroke_width=8, stroke_fill="#000000")
         y_cursor += (bbox[3] - bbox[1]) + 20
 
-    img.save(dest, "JPEG", quality=92)
+    img.save(dest, "JPEG", quality=95)
 
 
 def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Path | None]:
     is_short = fmt == "short"
     w, h = (1080, 1920) if is_short else (1920, 1080)
     clips = []
-    first_img = None
+    valid_images = []
+    used_urls = set()
+
     scenes = script.get("scenes", [])
     if not scenes:
         raise RuntimeError("AI ssenariyda sahnalar (scenes) qaytarmadi.")
@@ -283,51 +314,57 @@ def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Pat
         clip = OUT / f"{fmt}_{i}.mp4"
 
         make_tts(narration, mp3, vtt)
-        dur = max(audio_duration(mp3), 1.8)
+        dur = max(audio_duration(mp3), 2.0)
         frames = int(dur * 30) + 1
         make_scene_ass(narration, dur, ass, is_short=is_short)
 
-        if not download_history_image(query, img):
-            if not download_history_image(fallback_topic, img):
-                if first_img and first_img.exists():
-                    img = first_img
-                else:
-                    subprocess.run([
-                        "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=#111111:s={w}x{h}:d=1",
-                        "-frames:v", "1", str(img)
-                    ], check=True)
-        if first_img is None and img.exists():
-            first_img = img
-
-        if i % 2 == 0:
-            zp = f"zoompan=z='min(zoom+0.0009,1.14)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps=30"
+        got_img = (
+            download_history_image(f"{query} painting", img, w, h, used_urls)
+            or download_history_image(query, img, w, h, used_urls)
+            or download_history_image(f"{fallback_topic} painting", img, w, h, used_urls)
+            or download_history_image(fallback_topic, img, w, h, used_urls)
+        )
+        if got_img and img.exists():
+            valid_images.append(img)
+        elif valid_images:
+            # Qora ekran o‘rniga avvalgi sifatli tarixiy rasmni ishlatamiz
+            img = valid_images[i % len(valid_images)]
         else:
-            zp = f"zoompan=z='if(lte(zoom,1.0),1.14,max(1.0,zoom-0.0009))':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps=30"
+            # Oxirgi chora: eng mashhur tarixiy qidiruv
+            download_history_image("ancient Rome painting", img, w, h, used_urls)
+            valid_images.append(img)
+
+        # Silliq Ken Burns harakati (yagona yuv420p, setsar=1, bt709)
+        if i % 2 == 0:
+            zp = f"zoompan=z='min(zoom+0.0007,1.12)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps=30"
+        else:
+            zp = f"zoompan=z='if(lte(zoom,1.0),1.12,max(1.0,zoom-0.0007))':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps=30"
 
         ass_escaped = str(ass).replace("\\", "/").replace(":", "\\:")
-        vf = (
-            f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-            f"crop={w}:{h},"
-            f"eq=contrast=1.08:saturation=1.10,"
-            f"{zp},"
-            f"ass='{ass_escaped}'"
-        )
+        vf = f"scale={w}:{h}:flags=lanczos,setsar=1,{zp},ass='{ass_escaped}',format=yuv420p"
+
         subprocess.run([
-            "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-i", str(mp3),
-            "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
-            "-c:a", "aac", "-b:a", "192k", "-shortest", "-t", f"{dur:.2f}", str(clip)
+            "ffmpeg", "-y", "-loop", "1", "-framerate", "30", "-i", str(img), "-i", str(mp3),
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30",
+            "-video_track_timescale", "15360",
+            "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+            "-shortest", "-t", f"{dur:.2f}", str(clip)
         ], check=True)
         clips.append(clip)
 
     if not clips:
         raise RuntimeError("Hech qanday video klip yasalmagan.")
 
+    # Xavfsiz birlashtirish (qora ekran bo‘lmasligi uchun re-encode bilan)
     concat_txt = OUT / f"{fmt}_concat.txt"
     concat_txt.write_text("\n".join(f"file '{c.resolve()}'" for c in clips))
     raw_out = OUT / f"{fmt}_raw.mp4"
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-        "-c", "copy", str(raw_out)
+        "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30",
+        "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+        str(raw_out)
     ], check=True)
 
     final_out = OUT / f"{fmt}_final.mp4"
@@ -336,15 +373,17 @@ def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Pat
         subprocess.run([
             "ffmpeg", "-y", "-i", str(raw_out), "-stream_loop", "-1", "-i", str(music),
             "-filter_complex", "[1:a]volume=0.11[m];[0:a][m]amix=inputs=2:duration=first[a]",
-            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(final_out)
+            "-map", "0:v", "-map", "[a]",
+            "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "192k",
+            str(final_out)
         ], check=True)
     else:
         raw_out.rename(final_out)
 
     thumb_out = None
-    if not is_short and first_img and first_img.exists():
+    if not is_short and valid_images:
         thumb_out = OUT / "thumbnail.jpg"
-        create_thumbnail(first_img, script.get("thumbnail_text", fallback_topic[:24]), thumb_out)
+        create_thumbnail(valid_images[0], script.get("thumbnail_text", fallback_topic[:24]), thumb_out)
 
     return final_out, thumb_out
 
@@ -372,7 +411,7 @@ def upload_youtube(video_path: Path, title: str, description: str, tags: list, t
             "defaultLanguage": "en",
         },
         "status": {
-            "privacyStatus": "unlisted",
+            "privacyStatus": "unlisted",  # Yoqsa keyin "public" qiling
             "selfDeclaredMadeForKids": False,
         },
     }
@@ -404,8 +443,8 @@ def main():
         return
 
     long_url = None
-    formats = ["long", "short"] if target["format"] == "both" else [target["format"]]
-    for fmt in formats:
+    # Har doim aniq 1 ta Long + 1 ta Short
+    for fmt in ("long", "short"):
         script = generate_script(target["topic"], fmt)
         title = f"{script['title']} #shorts" if fmt == "short" else script["title"]
         desc = script["description"]
