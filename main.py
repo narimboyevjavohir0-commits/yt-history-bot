@@ -18,7 +18,7 @@ OUT.mkdir(exist_ok=True)
 BAD_WORDS = (
     "logo", "icon", "flag", "coat of arms", "coat_of_arms", "seal",
     "signature", "stamp", "emblem", "locator", "blank map", "svg",
-    "symbol", "diagram", "chart", "graph", "text", "plaque", "grave"
+    "symbol", "diagram", "chart", "graph", "plaque"
 )
 
 
@@ -105,11 +105,22 @@ Generate exactly {scenes_count} scenes. Every scene MUST have both "narration" a
     return data
 
 
+def make_gradient_fallback(dest: Path, target_w: int, target_h: int):
+    """Zaxira sifatida chiroyli qorong‘u-oltin tarixiy fon yaratadi."""
+    img = Image.new("RGB", (target_w, target_h), (24, 20, 16))
+    draw = ImageDraw.Draw(img)
+    for y in range(target_h):
+        r = int(20 + 28 * (1 - y / target_h))
+        g = int(17 + 20 * (1 - y / target_h))
+        b = int(16 + 14 * (1 - y / target_h))
+        draw.line([(0, y), (target_w, y)], fill=(r, g, b))
+    img.save(dest, "JPEG", quality=95)
+
+
 def save_clean_rgb_image(raw_bytes: bytes, dest: Path, target_w: int, target_h: int) -> bool:
-    """Har qanday rasmni (PNG/RGBA/JPEG) toza RGB Full HD JPEG qilib saqlaydi (qora ekran bo‘lmaydi)."""
     try:
         img = Image.open(BytesIO(raw_bytes))
-        if img.width < 900 or img.height < 550:
+        if img.width < 700 or img.height < 420:
             return False
         if img.mode in ("RGBA", "LA", "P"):
             bg = Image.new("RGB", img.size, (18, 18, 22))
@@ -119,7 +130,6 @@ def save_clean_rgb_image(raw_bytes: bytes, dest: Path, target_w: int, target_h: 
         else:
             img = img.convert("RGB")
 
-        # Rasmdan 16:9 yoki 9:16 ga sifatli kesib moslashtirish
         img = ImageOps.fit(img, (target_w, target_h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.45))
         img = ImageEnhance.Contrast(img).enhance(1.08)
         img = ImageEnhance.Color(img).enhance(1.10)
@@ -131,13 +141,13 @@ def save_clean_rgb_image(raw_bytes: bytes, dest: Path, target_w: int, target_h: 
 
 
 def download_history_image(query: str, dest: Path, target_w: int, target_h: int, used_urls: set) -> bool:
-    headers = {"User-Agent": "HistoryAutoBot/3.0 (https://github.com/example/yt-history-bot)"}
+    headers = {"User-Agent": "HistoryAutoBot/3.1 (https://github.com/example/yt-history-bot)"}
     params = {
         "action": "query",
         "format": "json",
         "generator": "search",
         "gsrnamespace": 6,
-        "gsrlimit": 12,
+        "gsrlimit": 15,
         "gsrsearch": f"{query} filetype:bitmap",
         "prop": "imageinfo",
         "iiprop": "url|size|mime",
@@ -154,13 +164,13 @@ def download_history_image(query: str, dest: Path, target_w: int, target_h: int,
             mime = info.get("mime", "")
             if mime not in ("image/jpeg", "image/png", "image/webp"):
                 continue
-            if info.get("width", 0) < 950 or info.get("height", 0) < 550:
+            if info.get("width", 0) < 700 or info.get("height", 0) < 420:
                 continue
             img_url = info.get("thumburl") or info.get("url")
             if not img_url or img_url in used_urls:
                 continue
             img_resp = requests.get(img_url, headers=headers, timeout=30)
-            if img_resp.status_code == 200 and len(img_resp.content) > 40_000:
+            if img_resp.status_code == 200 and len(img_resp.content) > 25_000:
                 if save_clean_rgb_image(img_resp.content, dest, target_w, target_h):
                     used_urls.add(img_url)
                     return True
@@ -319,22 +329,19 @@ def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Pat
         make_scene_ass(narration, dur, ass, is_short=is_short)
 
         got_img = (
-            download_history_image(f"{query} painting", img, w, h, used_urls)
-            or download_history_image(query, img, w, h, used_urls)
-            or download_history_image(f"{fallback_topic} painting", img, w, h, used_urls)
+            download_history_image(query, img, w, h, used_urls)
+            or download_history_image(f"{query} painting", img, w, h, used_urls)
             or download_history_image(fallback_topic, img, w, h, used_urls)
+            or download_history_image("ancient history painting", img, w, h, used_urls)
         )
         if got_img and img.exists():
             valid_images.append(img)
-        elif valid_images:
-            # Qora ekran o‘rniga avvalgi sifatli tarixiy rasmni ishlatamiz
+        elif valid_images and valid_images[i % len(valid_images)].exists():
             img = valid_images[i % len(valid_images)]
         else:
-            # Oxirgi chora: eng mashhur tarixiy qidiruv
-            download_history_image("ancient Rome painting", img, w, h, used_urls)
+            make_gradient_fallback(img, w, h)
             valid_images.append(img)
 
-        # Silliq Ken Burns harakati (yagona yuv420p, setsar=1, bt709)
         if i % 2 == 0:
             zp = f"zoompan=z='min(zoom+0.0007,1.12)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps=30"
         else:
@@ -356,7 +363,6 @@ def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Pat
     if not clips:
         raise RuntimeError("Hech qanday video klip yasalmagan.")
 
-    # Xavfsiz birlashtirish (qora ekran bo‘lmasligi uchun re-encode bilan)
     concat_txt = OUT / f"{fmt}_concat.txt"
     concat_txt.write_text("\n".join(f"file '{c.resolve()}'" for c in clips))
     raw_out = OUT / f"{fmt}_raw.mp4"
@@ -381,7 +387,7 @@ def render_video(script: dict, fmt: str, fallback_topic: str) -> tuple[Path, Pat
         raw_out.rename(final_out)
 
     thumb_out = None
-    if not is_short and valid_images:
+    if not is_short and valid_images and valid_images[0].exists():
         thumb_out = OUT / "thumbnail.jpg"
         create_thumbnail(valid_images[0], script.get("thumbnail_text", fallback_topic[:24]), thumb_out)
 
@@ -443,7 +449,6 @@ def main():
         return
 
     long_url = None
-    # Har doim aniq 1 ta Long + 1 ta Short
     for fmt in ("long", "short"):
         script = generate_script(target["topic"], fmt)
         title = f"{script['title']} #shorts" if fmt == "short" else script["title"]
