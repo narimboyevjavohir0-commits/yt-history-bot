@@ -1,32 +1,182 @@
 [
-  { "id": 1, "topic": "The Fall of Constantinople in 1453", "format": "both", "status": "pending" },
-  { "id": 2, "topic": "Why the Library of Alexandria Really Vanished", "format": "both", "status": "pending" },
-  { "id": 3, "topic": "The Ghost Army of World War II", "format": "both", "status": "pending" },
-  { "id": 4, "topic": "The Bronze Age Collapse: How Civilizations Vanished Overnight", "format": "both", "status": "pending" },
-  { "id": 5, "topic": "Hannibal Crossing the Alps: Rome's Greatest Nightmare", "format": "both", "status": "pending" },
-  { "id": 6, "topic": "The Real Story Behind the Trojan Horse", "format": "both", "status": "pending" },
-  { "id": 7, "topic": "How the Mongol Empire Built the Largest Land Empire in History", "format": "both", "status": "pending" },
-  { "id": 8, "topic": "The Mystery of the Dancing Plague of 1518", "format": "both", "status": "pending" },
-  { "id": 9, "topic": "The Sinking of the Titanic: Mistakes That Sealed Its Fate", "format": "both", "status": "pending" },
-  { "id": 10, "topic": "Pompeii: The Last 24 Hours Before Mount Vesuvius Erupted", "format": "both", "status": "pending" },
-  { "id": 11, "topic": "The Battle of Cannae: The Most Brutal Trap in Ancient Warfare", "format": "both", "status": "pending" },
-  { "id": 12, "topic": "Mansa Musa: The Richest Man Who Ever Lived", "format": "both", "status": "pending" },
-  { "id": 13, "topic": "How the Printing Press Changed Human History Forever", "format": "both", "status": "pending" },
-  { "id": 14, "topic": "The Last Days of the Inca Empire and Atahualpa", "format": "both", "status": "pending" },
-  { "id": 15, "topic": "Napoleon's Disastrous Invasion of Russia in 1812", "format": "both", "status": "pending" },
-  { "id": 16, "topic": "The Silk Road: How One Trade Route Connected the World", "format": "both", "status": "pending" },
-  { "id": 17, "topic": "The Great Fire of London of 1666", "format": "both", "status": "pending" },
-  { "id": 18, "topic": "How the Roman Empire Actually Fell", "format": "both", "status": "pending" },
-  { "id": 19, "topic": "The Siege of Leningrad: Surviving 872 Days", "format": "both", "status": "pending" },
-  { "id": 20, "topic": "The Terracotta Army of China's First Emperor", "format": "both", "status": "pending" },
-  { "id": 21, "topic": "The Black Death: How the Plague Reshaped Europe", "format": "both", "status": "pending" },
-  { "id": 22, "topic": "Cleopatra: The Last Pharaoh of Ancient Egypt", "format": "both", "status": "pending" },
-  { "id": 23, "topic": "The Viking Discovery of America 500 Years Before Columbus", "format": "both", "status": "pending" },
-  { "id": 24, "topic": "The Assassination of Julius Caesar: Inside the Conspiracy", "format": "both", "status": "pending" },
-  { "id": 25, "topic": "The French Revolution: From Hunger to the Guillotine", "format": "both", "status": "pending" },
-  { "id": 26, "topic": "How the Ottomans Built a 600-Year Empire", "format": "both", "status": "pending" },
-  { "id": 27, "topic": "The Spanish Armada: How England Defeated the Invincible Fleet", "format": "both", "status": "pending" },
-  { "id": 28, "topic": "The Fall of Tenochtitlan and the Aztec Empire", "format": "both", "status": "pending" },
-  { "id": 29, "topic": "Alexander the Great: The Undefeated Conqueror Who Died at 32", "format": "both", "status": "pending" },
-  { "id": 30, "topic": "The Berlin Wall: How a City Was Split Overnight", "format": "both", "status": "pending" }
+  {
+    "id": 1,
+    "topic": "The Fall of Constantinople in 1453",
+    "format": "both",
+    "status": "done"
+  },
+  {
+    "id": 2,
+    "topic": "Why the Library of Alexandria Really Vanished",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 3,
+    "topic": "The Ghost Army of World War II",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 4,
+    "topic": "The Bronze Age Collapse: How Civilizations Vanished Overnight",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 5,
+    "topic": "Hannibal Crossing the Alps: Rome's Greatest Nightmare",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 6,
+    "topic": "The Real Story Behind the Trojan Horse",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 7,
+    "topic": "How the Mongol Empire Built the Largest Land Empire in History",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 8,
+    "topic": "The Mystery of the Dancing Plague of 1518",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 9,
+    "topic": "The Sinking of the Titanic: Mistakes That Sealed Its Fate",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 10,
+    "topic": "Pompeii: The Last 24 Hours Before Mount Vesuvius Erupted",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 11,
+    "topic": "The Battle of Cannae: The Most Brutal Trap in Ancient Warfare",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 12,
+    "topic": "Mansa Musa: The Richest Man Who Ever Lived",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 13,
+    "topic": "How the Printing Press Changed Human History Forever",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 14,
+    "topic": "The Last Days of the Inca Empire and Atahualpa",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 15,
+    "topic": "Napoleon's Disastrous Invasion of Russia in 1812",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 16,
+    "topic": "The Silk Road: How One Trade Route Connected the World",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 17,
+    "topic": "The Great Fire of London of 1666",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 18,
+    "topic": "How the Roman Empire Actually Fell",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 19,
+    "topic": "The Siege of Leningrad: Surviving 872 Days",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 20,
+    "topic": "The Terracotta Army of China's First Emperor",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 21,
+    "topic": "The Black Death: How the Plague Reshaped Europe",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 22,
+    "topic": "Cleopatra: The Last Pharaoh of Ancient Egypt",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 23,
+    "topic": "The Viking Discovery of America 500 Years Before Columbus",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 24,
+    "topic": "The Assassination of Julius Caesar: Inside the Conspiracy",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 25,
+    "topic": "The French Revolution: From Hunger to the Guillotine",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 26,
+    "topic": "How the Ottomans Built a 600-Year Empire",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 27,
+    "topic": "The Spanish Armada: How England Defeated the Invincible Fleet",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 28,
+    "topic": "The Fall of Tenochtitlan and the Aztec Empire",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 29,
+    "topic": "Alexander the Great: The Undefeated Conqueror Who Died at 32",
+    "format": "both",
+    "status": "pending"
+  },
+  {
+    "id": 30,
+    "topic": "The Berlin Wall: How a City Was Split Overnight",
+    "format": "both",
+    "status": "pending"
+  }
 ]
