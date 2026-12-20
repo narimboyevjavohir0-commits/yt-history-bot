@@ -2,7 +2,7 @@ name: Auto History YouTube
 
 on:
   schedule:
-    - cron: "0 14 * * *" # Har kuni UTC 14:00 (Nukusda 19:00)
+   - cron: "0 18 * * *" # Har kuni 23:00 (O‘zbekiston vaqti) = AQSh pik vaqti
   workflow_dispatch: {} # Qo‘lda test qilish tugmasi
 
 permissions:
