@@ -417,7 +417,7 @@ def upload_youtube(video_path: Path, title: str, description: str, tags: list, t
             "defaultLanguage": "en",
         },
         "status": {
-            "privacyStatus": "unlisted",  # Yoqsa keyin "public" qiling
+            "privacyStatus": "public",  # Yoqsa keyin "public" qiling
             "selfDeclaredMadeForKids": False,
         },
     }
